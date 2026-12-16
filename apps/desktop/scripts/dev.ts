@@ -159,7 +159,8 @@ try {
   const buildsReady = Promise.all([
     stageAuv(),
     createBuildWatcher("vite.main.config.ts", scheduleElectronRestart),
-    createBuildWatcher("vite.preload.config.ts", scheduleElectronRestart)
+    createBuildWatcher("vite.preload.config.ts", scheduleElectronRestart),
+    createBuildWatcher("vite.preload-remote-control-mini.config.ts", scheduleElectronRestart)
   ])
 
   rendererServer = await createServer({

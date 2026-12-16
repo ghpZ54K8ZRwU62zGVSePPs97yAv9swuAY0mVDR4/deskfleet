@@ -1,16 +1,18 @@
 import { ipcMain, type BrowserWindow, type IpcMainEvent, type WebContents } from "electron"
 import { defineEventa, defineInvokeHandlers, defineStreamInvokeHandler, InvokeEventType, matchBy, type EventContext, type InvokeEventa, type toStreamHandler } from "@moeru/eventa"
 import { createContext, type ElectronMainEmitOptions } from "@moeru/eventa/adapters/electron/main"
-import { applicationDevtoolsChangedEvent, MAIN_IPC_CHANNEL, MAIN_IPC_ERROR_CHANNEL, WINDOW_IPC_CHANNEL, WINDOW_IPC_ERROR_CHANNEL } from "../shared/ipc-events.ts"
-import { isMainRendererUrl } from "../shared/renderer-security.ts"
+import { applicationDevtoolsChangedEvent, MAIN_IPC_CHANNEL, MAIN_IPC_ERROR_CHANNEL, REMOTE_CONTROL_MINI_IPC_CHANNEL, REMOTE_CONTROL_MINI_IPC_ERROR_CHANNEL, WINDOW_IPC_CHANNEL, WINDOW_IPC_ERROR_CHANNEL } from "../shared/ipc-events.ts"
+import { isMainRendererUrl, isRemoteControlMiniRendererUrl } from "../shared/renderer-security.ts"
 
 export type MainIpcContext = ReturnType<typeof createContext>["context"]
 
 const mainRenderers = new Set<WebContents>()
 const windowRenderers = new Set<WebContents>()
+const remoteControlMiniRenderers = new Set<WebContents>()
 const registeredInvokes = new WeakMap<EventContext<any, any>, Set<string>>()
 let mainAdapter: ReturnType<typeof createContext> | undefined
 let windowAdapter: ReturnType<typeof createContext> | undefined
+let remoteControlMiniAdapter: ReturnType<typeof createContext> | undefined
 
 function invokeRegistry(ctx: EventContext<any, any>): Set<string> {
   let set = registeredInvokes.get(ctx)
@@ -18,8 +20,16 @@ function invokeRegistry(ctx: EventContext<any, any>): Set<string> {
   return set
 }
 
+function isRendererSender(event: Pick<IpcMainEvent, "sender" | "senderFrame">, isUrl: (url: string) => boolean): boolean {
+  return event.senderFrame !== null && event.senderFrame === event.sender.mainFrame && isUrl(event.senderFrame.url)
+}
+
 export function isMainRendererSender(event: Pick<IpcMainEvent, "sender" | "senderFrame">): boolean {
-  return event.senderFrame !== null && event.senderFrame === event.sender.mainFrame && isMainRendererUrl(event.senderFrame.url)
+  return isRendererSender(event, isMainRendererUrl)
+}
+
+export function isRemoteControlMiniRendererSender(event: Pick<IpcMainEvent, "sender" | "senderFrame">): boolean {
+  return isRendererSender(event, isRemoteControlMiniRendererUrl)
 }
 
 export function attachMainRenderer(window: BrowserWindow): void {
@@ -44,12 +54,18 @@ export function attachWindowRenderer(window: BrowserWindow): void {
   contents.once("destroyed", () => { windowRenderers.delete(contents) })
 }
 
-function adapter(current: ReturnType<typeof createContext> | undefined, channel: string, errorChannel: string, set: Set<WebContents>) {
+function adapter(
+  current: ReturnType<typeof createContext> | undefined,
+  channel: string,
+  errorChannel: string,
+  set: Set<WebContents>,
+  isTrustedSender: (event: Pick<IpcMainEvent, "sender" | "senderFrame">) => boolean,
+) {
   if (current) return current
   const created = createContext(ipcMain, undefined, {
     messageEventName: channel,
     errorEventName: errorChannel,
-    allowSender: event => set.has(event.sender) && isMainRendererSender(event),
+    allowSender: event => set.has(event.sender) && isTrustedSender(event),
     targets: () => set,
   })
   const registry = invokeRegistry(created.context)
@@ -68,13 +84,22 @@ function adapter(current: ReturnType<typeof createContext> | undefined, channel:
   return created
 }
 
-export const getMainIpc = (): MainIpcContext => (mainAdapter = adapter(mainAdapter, MAIN_IPC_CHANNEL, MAIN_IPC_ERROR_CHANNEL, mainRenderers)).context
-export const getWindowIpc = (): MainIpcContext => (windowAdapter = adapter(windowAdapter, WINDOW_IPC_CHANNEL, WINDOW_IPC_ERROR_CHANNEL, windowRenderers)).context
+export function attachRemoteControlMiniRenderer(window: BrowserWindow): void {
+  const contents = window.webContents
+  remoteControlMiniRenderers.add(contents)
+  getRemoteControlMiniIpc()
+  contents.once("destroyed", () => { remoteControlMiniRenderers.delete(contents) })
+}
+
+export const getMainIpc = (): MainIpcContext => (mainAdapter = adapter(mainAdapter, MAIN_IPC_CHANNEL, MAIN_IPC_ERROR_CHANNEL, mainRenderers, isMainRendererSender)).context
+export const getWindowIpc = (): MainIpcContext => (windowAdapter = adapter(windowAdapter, WINDOW_IPC_CHANNEL, WINDOW_IPC_ERROR_CHANNEL, windowRenderers, isMainRendererSender)).context
+export const getRemoteControlMiniIpc = (): MainIpcContext =>
+  (remoteControlMiniAdapter = adapter(remoteControlMiniAdapter, REMOTE_CONTROL_MINI_IPC_CHANNEL, REMOTE_CONTROL_MINI_IPC_ERROR_CHANNEL, remoteControlMiniRenderers, isRemoteControlMiniRendererSender)).context
 
 export function resetDesktopIpc(): void {
-  mainAdapter?.dispose(); windowAdapter?.dispose()
-  mainAdapter = undefined; windowAdapter = undefined
-  mainRenderers.clear(); windowRenderers.clear()
+  mainAdapter?.dispose(); windowAdapter?.dispose(); remoteControlMiniAdapter?.dispose()
+  mainAdapter = undefined; windowAdapter = undefined; remoteControlMiniAdapter = undefined
+  mainRenderers.clear(); windowRenderers.clear(); remoteControlMiniRenderers.clear()
 }
 
 let activeIpcOptions: ElectronMainEmitOptions | undefined

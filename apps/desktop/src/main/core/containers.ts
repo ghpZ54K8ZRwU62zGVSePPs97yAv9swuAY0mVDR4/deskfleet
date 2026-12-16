@@ -45,6 +45,7 @@ import { applicationExitPromptChangedEvent } from "../../shared/ipc-events.ts"
 import type { UpdateController } from "../update-controller.ts"
 import type { WindowsDesktopServiceController } from "../windows-desktop-service-controller.ts"
 import { createExitPrompt, type ExitPrompt } from "./exit-prompt.ts"
+import { createRemoteControlMiniWindowHost } from "./remote-control.ts"
 import {
   auvBinaryCoreKey,
   auvPermissionsCoreKey,
@@ -352,6 +353,7 @@ export function createDesktopAccountContainer(
       options.installNetworkDiagnostics(central)
       const speech = options.createSpeech()
       const files = options.createFiles(central)
+      const remoteControl = createRemoteControlMiniWindowHost({ central, localAgent: options.core.localAgent() })
       const localChannels = options.createLocalChannels(central)
       const muxChannels = options.createMuxChannels(central)
       const notifications = options.createNotifications(central)
@@ -360,6 +362,7 @@ export function createDesktopAccountContainer(
         notifications.close()
         const results = await Promise.allSettled([
           files.close(),
+          remoteControl.close(),
           localChannels.close(),
           muxChannels.close(),
           nativeDesktop.close(),

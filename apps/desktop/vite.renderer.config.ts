@@ -42,7 +42,13 @@ export default defineConfig(({ command }) => {
       sourcemap: process.env.DESKFLEET_SOURCEMAPS === "1" ? "hidden" : false,
       emptyOutDir: true,
       outDir: resolve(import.meta.dirname, "out/renderer"),
-      rolldownOptions: { output: { codeSplitting: clientCodeSplitting, strictExecutionOrder: true } },
+      rolldownOptions: {
+        input: {
+          main: resolve(import.meta.dirname, "src/renderer/index.html"),
+          remoteControlMini: resolve(import.meta.dirname, "src/renderer/remote-control-mini.html"),
+        },
+        output: { codeSplitting: clientCodeSplitting, strictExecutionOrder: true },
+      },
     },
     server: {
       host: "127.0.0.1",

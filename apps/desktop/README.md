@@ -98,6 +98,7 @@ collection.
 | --- | --- | --- |
 | `src/main` | Electron main process | `out/main/index.js` (ESM) |
 | `src/preload` | Sandboxed preload | `out/preload/index.cjs` (CommonJS) |
+| `src/preload/remote-control-mini.ts` | Indicator preload | `out/preload-remote-control-mini/index.cjs` (CommonJS) |
 | `src/renderer` | Renderer bootstrap | `out/renderer` |
 | `src/shared` | Code imported by more than one process | Inlined into each bundle |
 | `packages/components` | Shared Vue UI and locale catalogs for desktop and web | Inlined into renderer |
@@ -106,7 +107,8 @@ collection.
 | `build` | Packaging input and runtime window and tray images | Selected files in `app.asar` |
 
 Each process has its own Vite configuration (`vite.main.config.ts`,
-`vite.preload.config.ts`, and `vite.renderer.config.ts`).
+`vite.preload.config.ts`, `vite.preload-remote-control-mini.config.ts`, and
+`vite.renderer.config.ts`).
 
 ## Interface layout
 
@@ -354,6 +356,13 @@ Display preview cards are silent.
 
 See [media integration](../../agents/docs/media.md) for supported capture
 platforms, permissions, ownership, and the native pipeline.
+
+When another person is controlling this computer, the local daemon's control
+socket reports the active controller and Electron main opens a separate
+frameless, always-on-top, non-focusable mini window showing that person's name
+and avatar initials. It appears even while the main window is hidden in the tray
+and closes when control is disabled or the peer disconnects. The window has its
+own sandboxed preload and no input or account authority.
 
 The Remote control page's File transfer tab contains the two-pane file browser.
 The local pane opens the user's home directory with the app's existing OS file
